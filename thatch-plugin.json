@@ -2,7 +2,7 @@
   "$schema": "https://maltej.github.io/thatch/plugin-manifest.schema.json",
   "id": "maltej.gardener",
   "name": "Gardener",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "maltej",
   "description": "Gardener's garden as Gardener means it: projects and their shoots, by state, with what needs you; a shoot's health, last operation, workers, maintenance, hibernation, extensions and networking; guided actions to hibernate, wake up, reconcile, retry, rotate credentials, change the maintenance window, update Kubernetes and delete; and flows to create a cluster and to upgrade one.",
   "homepage": "https://github.com/MalteJ/thatch-plugin-gardener",
@@ -588,7 +588,7 @@
             },
             "tone": "warn",
             "title": "It is confirmed for deletion, but not deleted",
-            "text": "It carries confirmation.gardener.cloud/deletion=true: anyone who may delete shoots here can delete it at once, without confirming. Delete it, or take the confirmation back.",
+            "text": "It carries confirmation.gardener.cloud/deletion=true: anyone who may delete shoots here can delete it at once, without confirming. Delete it, or withdraw the confirmation.",
             "action": "cancel-deletion"
           },
           {
@@ -1118,7 +1118,7 @@
       },
       {
         "id": "retry",
-        "title": "Retry",
+        "title": "Retry failed operation",
         "icon": "undo",
         "description": "Retry a shoot's failed last operation: set gardener.cloud/operation=retry. Gardener never retries a Failed operation by itself; fix the cause shown in its lastErrors first. Follows it until the operation ends.",
         "kinds": [{"group": "core.gardener.cloud", "kind": "Shoot"}],
@@ -1158,7 +1158,7 @@
       },
       {
         "id": "maintain",
-        "title": "Maintain",
+        "title": "Run maintenance now",
         "icon": "settings",
         "description": "Run a shoot's maintenance now instead of in its window: set gardener.cloud/operation=maintain, so that Gardener applies the Kubernetes and machine image updates auto-update allows, updates expired versions, and reconciles it. Refused when MaintenancePreconditionsSatisfied is False.",
         "kinds": [{"group": "core.gardener.cloud", "kind": "Shoot"}],
@@ -1268,7 +1268,7 @@
       },
       {
         "id": "maintenance-window",
-        "title": "Maintenance…",
+        "title": "Maintenance window…",
         "icon": "history",
         "description": "Change a shoot's maintenance window (spec.maintenance.timeWindow, whole hours with a UTC offset) and whether its Kubernetes patch version and machine images are updated automatically in it (spec.maintenance.autoUpdate).",
         "kinds": [{"group": "core.gardener.cloud", "kind": "Shoot"}],
@@ -1370,7 +1370,7 @@
       },
       {
         "id": "hibernation-schedule",
-        "title": "Schedule…",
+        "title": "Hibernation schedule…",
         "icon": "moon",
         "description": "Set a shoot's hibernation schedule (spec.hibernation.schedules): the hour it hibernates and the hour it wakes up, on Monday to Friday or every day, in a time zone. Replaces the schedules it has.",
         "kinds": [{"group": "core.gardener.cloud", "kind": "Shoot"}],
@@ -1409,7 +1409,7 @@
       },
       {
         "id": "remove-schedule",
-        "title": "No schedule",
+        "title": "Remove hibernation schedule",
         "icon": "sun",
         "description": "Remove a shoot's hibernation schedules, so that it hibernates and wakes up only when asked. Whether it is hibernated now does not change.",
         "kinds": [{"group": "core.gardener.cloud", "kind": "Shoot"}],
@@ -1461,7 +1461,7 @@
       },
       {
         "id": "cancel-deletion",
-        "title": "Take the confirmation back",
+        "title": "Withdraw deletion confirmation",
         "icon": "undo",
         "description": "Remove the annotation confirmation.gardener.cloud/deletion from a shoot that was confirmed for deletion but not deleted, so that deleting it needs a confirmation again.",
         "kinds": [{"group": "core.gardener.cloud", "kind": "Shoot"}],

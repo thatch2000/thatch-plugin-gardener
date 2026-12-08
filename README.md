@@ -67,19 +67,22 @@ virtual cluster, reached with a kubeconfig for the garden.
   diff, asks you to confirm, and then follows the result:
   - *Hibernate*, *Wake up*;
   - *Reconcile* (`gardener.cloud/operation=reconcile`);
-  - *Retry* a failed operation;
-  - *Maintain* now;
+  - *Retry failed operation*;
+  - *Run maintenance now* (`gardener.cloud/operation=maintain`), instead
+    of in its window;
   - *Rotate credentials…*, offering only the documented operations that
     fit the shoot's rotation state;
-  - *Maintenance…* to change the window and auto-update;
+  - *Maintenance window…* to change the window and auto-update
+    (`spec.maintenance`);
   - *Update Kubernetes…* to a later patch or the next minor version its
     cloud profile offers, checking health and maintenance preconditions
     first;
-  - *Schedule…* and *No schedule* for hibernation;
+  - *Hibernation schedule…* and *Remove hibernation schedule*;
   - *Delete*, which needs you to type the shoot's name, then sets
     `confirmation.gardener.cloud/deletion=true` (a change with its own
     diff), then deletes the shoot. A shoot left with the confirmation
-    shows a notice that offers to remove it.
+    shows a notice that offers to remove it
+    (*Withdraw deletion confirmation*).
 - **Flows**:
   - *Create a cluster*: project and name, cloud profile, credentials,
     region, zones and networking, Kubernetes version and machine image,

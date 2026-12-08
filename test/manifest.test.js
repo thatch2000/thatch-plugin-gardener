@@ -67,6 +67,15 @@ test('no two tabs that Thatch draws as one (timeline is its events tab)', () => 
   }
 });
 
+test('action titles say what they do, each its own', () => {
+  const t = Object.fromEntries(c.actions.map((a) => [a.id, a.title]));
+  assert.equal(new Set(Object.values(t)).size, c.actions.length, 'no two actions share a title');
+  assert.equal(t.maintain, 'Run maintenance now');
+  assert.equal(t['maintenance-window'], 'Maintenance window…');
+  assert.equal(t['hibernation-schedule'], 'Hibernation schedule…');
+  assert.equal(t['remove-schedule'], 'Remove hibernation schedule');
+});
+
 test('a change sets only what Gardener documents', () => {
   const ops = new Set();
   for (const a of c.actions) {
