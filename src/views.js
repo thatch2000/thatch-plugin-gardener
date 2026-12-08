@@ -73,7 +73,13 @@ function mount(root, draw, { tick = 0 } = {}) {
   let last = null;
   const redraw = (props) => {
     last = props || last;
-    const next = draw(last);
+    let next;
+    try {
+      next = draw(last);
+    } catch (e) {
+      // A view never stays blank: it says what it could not draw.
+      next = h('div.g-empty', `This view cannot be drawn: ${(e && e.message) || e}`);
+    }
     box.replaceChildren(...(Array.isArray(next) ? next : [next]).filter(Boolean));
   };
   const t = tick ? setInterval(() => redraw(), tick) : null;
@@ -94,6 +100,7 @@ export function zoneWords(zones) {
 export function facts(root, props, api) {
   let profile = null;
   let shoot = props.object;
+  const open = { busy: '', err: '', done: '' };
   const m = mount(root, () => {
     const s = shoot.spec || {};
     const st = shoot.status || {};
@@ -104,7 +111,7 @@ export function facts(root, props, api) {
     const versionNodes = [h('span.g-mono', s.kubernetes && s.kubernetes.version)];
     if (v && v.classification && v.classification !== 'supported') versionNodes.push(' ', chip(v.classification, v.classification === 'deprecated' ? 'warn' : '', v.expires ? `until ${fmtDate(v.expires)}` : ''));
     if (v && v.best) versionNodes.push(' ', chip(`↑ ${v.best}`, 'wait', `An update is available: ${v.updates.map((u) => u.version).join(', ')}`));
-    return h('dl.g-facts',
+    return [h('dl.g-facts',
       fact('Infrastructure', `${PROVIDER_WORD[s.provider && s.provider.type] || (s.provider && s.provider.type) || '—'}`, h('span.g-muted', ` · ${s.region || ''}`)),
       fact('Kubernetes', ...versionNodes),
       fact('Purpose', s.purpose || '—'),
@@ -117,7 +124,7 @@ export function facts(root, props, api) {
       fact('Created', fromNow(new Date(shoot.metadata.creationTimestamp).getTime()), createdBy(shoot) ? h('span.g-muted', { title: createdBy(shoot) }, ` by ${createdBy(shoot).replace(/@.*$/, '')}`) : null),
       ext ? fact('API server', h('span.g-mono.g-ellipsis', { title: ext.url, style: { display: 'block' } }, ext.url.replace(/^https:\/\//, ''))) : null,
       st.gardener ? fact('Gardener', h('span.g-mono', st.gardener.version || '—')) : null,
-    );
+    ), h('div.g-section', ...openButtons(api, shoot, open, () => m.redraw()))];
   });
   m.redraw(props);
   profileOf(api, shoot).then((p) => { profile = p; m.redraw(); });
@@ -347,14 +354,57 @@ export function networking(root, props) {
 // viewerkubeconfig (read-only) or adminkubeconfig, made for a few
 // minutes. Thatch has no command yet that takes a kubeconfig from a
 // plugin as a context; until then it is shown, to copy, and never kept.
+// openLinked asks Thatch to add the shoot as a linked context: Thatch
+// keeps only the recipe (a POST of a viewer or admin kubeconfig request
+// through the garden's context) and makes the kubeconfig when it needs it.
+export function openLinked(api, shoot, role) {
+  const kind = role === 'admin' ? 'AdminKubeconfigRequest' : 'ViewerKubeconfigRequest';
+  return api.addLinkedContext({
+    name: shoot.metadata.name,
+    badge: role,
+    request: {
+      method: 'POST',
+      path: `${G}/namespaces/${enc(shoot.metadata.namespace)}/shoots/${enc(shoot.metadata.name)}/${role}kubeconfig`,
+      body: { apiVersion: 'authentication.gardener.cloud/v1alpha1', kind, spec: { expirationSeconds: 600 } },
+    },
+    kubeconfigPath: '.status.kubeconfig',
+    expiresPath: '.status.expirationTimestamp',
+  });
+}
+
+// openButtons: "Open in Thatch" as a viewer or as an admin, and what came of it.
+function openButtons(api, shoot, state, redraw) {
+  const asleep = isHibernated(shoot);
+  const go = async (role) => {
+    state.busy = role; state.err = ''; state.done = ''; redraw();
+    try {
+      const r = await openLinked(api, shoot, role);
+      state.done = r && r.added ? `Added as ${r.name}.` : r && r.existed ? `${r.name} is there already.` : '';
+    } catch (e) {
+      state.err = e.message;
+    }
+    state.busy = ''; redraw();
+  };
+  return [
+    h('div.g-row',
+      h('button.g-btn.primary', { disabled: !!state.busy || asleep, onclick: () => go('viewer'), title: 'Read-only: Gardener\'s viewer kubeconfig' }, state.busy === 'viewer' ? 'Opening…' : 'Open in Thatch (viewer)'),
+      h('button.g-btn', { disabled: !!state.busy || asleep, onclick: () => go('admin'), title: 'Cluster admin: Gardener\'s admin kubeconfig' }, state.busy === 'admin' ? 'Opening…' : 'Open in Thatch (admin)')),
+    asleep ? h('div.g-small.g-muted', 'It is hibernated: its API server answers once it wakes up.') : null,
+    state.done ? h('div.g-small.g-muted', state.done) : null,
+    state.err ? h('div.g-err', h('div.g-small', state.err)) : null,
+  ];
+}
+
 export function access(root, props, api) {
   let shoot = props.object;
   let got = null; // { kind, text, server, expires }
   let busy = '';
   let err = '';
+  let note = '';
   let shown = false;
+  const open = { busy: '', err: '', done: '' };
   const fetchConfig = async (kind) => {
-    busy = kind; err = ''; got = null; shown = false; m.redraw();
+    busy = kind; err = ''; note = ''; got = null; shown = false; m.redraw();
     try {
       const r = await api.json(`${G}/namespaces/${enc(shoot.metadata.namespace)}/shoots/${enc(shoot.metadata.name)}/${kind}`, {
         method: 'POST',
@@ -369,38 +419,33 @@ export function access(root, props, api) {
     busy = '';
     m.redraw();
   };
-  const copy = () => {
-    const ta = h('textarea', { style: { position: 'fixed', opacity: '0' } });
-    ta.value = got.text;
-    document.body.append(ta);
-    ta.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch { ok = false; }
-    ta.remove();
-    err = ok ? '' : 'This frame may not use the clipboard: show it and copy it by hand.';
+  const copy = async () => {
+    try {
+      await api.clipboard.writeText(got.text);
+      note = 'Copied.';
+      err = '';
+    } catch (e) {
+      err = `It could not be copied: ${e.message}. Show it and copy it by hand.`;
+    }
     m.redraw();
   };
-  const m = mount(root, () => {
-    const asleep = isHibernated(shoot);
-    return [
-      h('div.g-card',
-        h('div.g-spread', h('div', h('div.g-h', 'Open the shoot in Thatch'), h('div.g-small.g-muted', 'As a context of its own, with a kubeconfig that Gardener makes for 10 minutes.')),
-          h('button.g-btn.primary', { disabled: true, title: 'Thatch has no command yet that adds a kubeconfig from a plugin as a context' }, 'Open in Thatch')),
-        h('div.g-note', h('b', 'Not yet possible. '), 'Thatch would need a command that adds a kubeconfig a plugin got as a context, after you confirm it. Until it has one, get a kubeconfig here and add it in Thatch\'s start window.')),
-      h('div.g-card',
-        h('div.g-h', 'Kubeconfig'),
-        h('div.g-small.g-muted', 'Gardener makes it for your user, valid for 10 minutes, with a client certificate. Nothing of it is kept by Thatch.'),
-        asleep ? h('div.g-note', h('b', 'It is hibernated: '), 'its API server does not answer until it wakes up.') : null,
-        h('div.g-row',
-          h('button.g-btn', { disabled: !!busy, onclick: () => fetchConfig('viewerkubeconfig') }, busy === 'viewerkubeconfig' ? 'Getting…' : 'Viewer (read-only)'),
-          h('button.g-btn', { disabled: !!busy, onclick: () => fetchConfig('adminkubeconfig') }, busy === 'adminkubeconfig' ? 'Getting…' : 'Admin')),
-        err ? h('div.g-err', h('div.g-small', err)) : null,
-        got ? h('div.g-section',
-          h('div.g-row', chip(got.kind === 'adminkubeconfig' ? 'admin' : 'viewer', got.kind === 'adminkubeconfig' ? 'warn' : 'good'), h('span.g-mono.g-small', got.server), got.expires ? h('span.g-small.g-muted', `expires ${fromNow(new Date(got.expires).getTime())}`) : null),
-          h('div.g-row', h('button.g-btn', { onclick: copy }, 'Copy'), h('button.g-btn', { onclick: () => { shown = !shown; m.redraw(); } }, shown ? 'Hide' : 'Show'), h('button.g-btn', { onclick: () => { got = null; shown = false; m.redraw(); } }, 'Forget')),
-          shown ? h('pre.g-secret', got.text) : null) : null),
-    ];
-  });
+  const m = mount(root, () => [
+    h('div.g-card',
+      h('div.g-h', 'Open in Thatch'),
+      h('div.g-small.g-muted', 'As a context of its own, under this garden on the start page. Thatch keeps only how to ask Gardener for a kubeconfig (valid for 10 minutes, asked again when it ends), never the kubeconfig itself.'),
+      ...openButtons(api, shoot, open, () => m.redraw())),
+    h('div.g-card',
+      h('div.g-h', 'Kubeconfig'),
+      h('div.g-small.g-muted', 'For kubectl and other tools: Gardener makes it for your user, valid for 10 minutes. Nothing of it is kept by Thatch.'),
+      h('div.g-row',
+        h('button.g-btn', { disabled: !!busy, onclick: () => fetchConfig('viewerkubeconfig') }, busy === 'viewerkubeconfig' ? 'Getting…' : 'Viewer (read-only)'),
+        h('button.g-btn', { disabled: !!busy, onclick: () => fetchConfig('adminkubeconfig') }, busy === 'adminkubeconfig' ? 'Getting…' : 'Admin')),
+      err ? h('div.g-err', h('div.g-small', err)) : null,
+      got ? h('div.g-section',
+        h('div.g-row', chip(got.kind === 'adminkubeconfig' ? 'admin' : 'viewer', got.kind === 'adminkubeconfig' ? 'warn' : 'good'), h('span.g-mono.g-small', got.server), got.expires ? h('span.g-small.g-muted', `expires ${fromNow(new Date(got.expires).getTime())}`) : null),
+        h('div.g-row', h('button.g-btn', { onclick: copy }, 'Copy'), h('button.g-btn', { onclick: () => { shown = !shown; m.redraw(); } }, shown ? 'Hide' : 'Show'), h('button.g-btn', { onclick: () => { got = null; shown = false; note = ''; m.redraw(); } }, 'Forget'), note ? h('span.g-small.g-muted', note) : null),
+        shown ? h('pre.g-secret', got.text) : null) : null),
+  ]);
   m.redraw(props);
   return { update(p) { shoot = p.object; m.redraw(p); }, dispose: () => { got = null; m.dispose(); } };
 }

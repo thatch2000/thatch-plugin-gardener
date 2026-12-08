@@ -107,3 +107,23 @@ test('a hibernation schedule reads the one it has', () => {
   const f = scheduleForm({ object: s });
   assert.equal(f.properties.days.default, '*');
 });
+
+test('every choice has a label, one per value', () => {
+  const a = createAnswers();
+  const forms = [
+    basicsForm({ projects: [{ name: 'demo', namespace: 'garden-demo' }], ns: 'garden-demo', profiles: [{ name: 'demo-aws', kind: 'CloudProfile', type: 'aws' }], taken: [] }),
+    kubernetesForm({ profile, now: NOW }), maintenanceForm({ answers: a }), workersForm({ answers: a, profile, profileRef: ref, bindings }),
+    updateForm({ object: alpha, profile, now: NOW }), rotateForm({ object: alpha }), scheduleForm({ object: alpha }),
+  ];
+  let labelled = 0;
+  for (const f of forms) {
+    for (const [k, p] of Object.entries(f.properties)) {
+      if (!p.enumLabels) continue;
+      labelled += 1;
+      assert.equal(p.enumLabels.length, p.enum.length, `${k}: a label for each value`);
+      for (const l of p.enumLabels) assert.ok(typeof l === 'string' && l.length, `${k}: a label is words`);
+    }
+  }
+  assert.ok(labelled >= 7, `${labelled} fields with labels`);
+  assert.match(kubernetesForm({ profile, now: NOW }).properties.kubernetesVersion.enumLabels[0], /^\d+\.\d+\.\d+ · /);
+});

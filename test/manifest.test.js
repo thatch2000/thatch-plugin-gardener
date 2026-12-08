@@ -10,10 +10,14 @@ const m = JSON.parse(fs.readFileSync(new URL('../thatch-plugin.json', import.met
 const c = m.contributions;
 const walk = (o, f) => { if (o && typeof o === 'object') { f(o); for (const v of Object.values(o)) walk(v, f); } };
 
-test('the manifest: its id, version and Thatch 0.3, for perspectives and flows', () => {
+test('the manifest: its id, version and Thatch 0.4, for linked contexts', () => {
   assert.equal(m.id, 'maltej.gardener');
   assert.match(m.version, /^\d+\.\d+\.\d+$/);
-  assert.equal(m.engines.thatch, '>=0.3.0');
+  assert.equal(m.engines.thatch, '>=0.4.0');
+  assert.deepEqual(m.permissions.contexts.link, [
+    '/apis/core.gardener.cloud/v1beta1/namespaces/*/shoots/*/viewerkubeconfig',
+    '/apis/core.gardener.cloud/v1beta1/namespaces/*/shoots/*/adminkubeconfig',
+  ]);
   assert.deepEqual(m.activation.apiGroups, ['core.gardener.cloud', 'security.gardener.cloud']);
   assert.equal(c.perspectives.length, 1);
 });
@@ -47,6 +51,20 @@ test('every action and flow it names is declared, and ids are unique', () => {
   walk(c.perspectives, (o) => { if (typeof o.flow === 'string') assert.ok(flows.has(o.flow), o.flow); });
   const entries = new Set(c.perspectives[0].sidebar.flatMap((s) => s.items.map((i) => i.id)));
   walk(c.perspectives[0].home, (o) => { if (typeof o.link === 'string') assert.ok(entries.has(o.link), o.link); });
+});
+
+test('at most three actions in a shoot\'s head: hibernate or wake up, reconcile, retry; delete apart', () => {
+  const shoot = c.actions.filter((a) => (a.kinds || []).some((k) => k.kind === 'Shoot'));
+  assert.deepEqual(shoot.filter((a) => a.primary).map((a) => a.id).sort(), ['hibernate', 'reconcile', 'retry', 'wake-up']);
+  assert.ok(c.actions.find((a) => a.id === 'delete').danger);
+  for (const a of c.actions) assert.ok(a.description && a.description.length > 30, `${a.id} says what it does`);
+});
+
+test('no two tabs that Thatch draws as one (timeline is its events tab)', () => {
+  for (const k of c.kinds) {
+    const tabs = ((k.layout && k.layout.tabs) || []).map((t) => (typeof t === 'string' ? (t === 'timeline' ? 'events' : t) : t.id));
+    assert.equal(new Set(tabs).size, tabs.length, `${k.kind}: ${tabs.join(', ')}`);
+  }
 });
 
 test('a change sets only what Gardener documents', () => {

@@ -55,11 +55,14 @@ virtual cluster, reached with a kubeconfig for the garden.
     ones that run it, add-ons and system components.
   - *Networking*: its networks, DNS, its advertised addresses, the
     infrastructure's zones.
-  - *Access*: viewer and admin kubeconfigs from Gardener, valid for ten
-    minutes and never kept.
+  - *Access*: open the shoot in Thatch (below), or get a viewer or admin
+    kubeconfig from Gardener for other tools, valid for ten minutes, never
+    kept, and copied with Thatch's clipboard.
   - *Timeline*: Thatch's timeline, with a profile for shoots.
   - *Events* and *YAML*.
-- **Actions** on a shoot. Each one explains what it does, checks your
+- **Actions** on a shoot: Hibernate or Wake up, Reconcile, and Retry
+  (after a failure) in the page's head, the others in its ⋯ menu,
+  Delete apart and red. Each one explains what it does, checks your
   rights and the shoot's state, does a dry run on the server, shows the
   diff, asks you to confirm, and then follows the result:
   - *Hibernate*, *Wake up*;
@@ -92,13 +95,15 @@ virtual cluster, reached with a kubeconfig for the garden.
 
 It never reads a Secret: credentials are shown by their bindings only.
 
-## Not yet: opening a shoot in Thatch
+## Opening a shoot in Thatch
 
-The *Access* tab gets a kubeconfig from Gardener
-(`shoots/viewerkubeconfig` or `shoots/adminkubeconfig`), but Thatch has
-no command yet that lets a plugin add a kubeconfig as a context after
-the person confirms it. Until Thatch has one, copy the kubeconfig and
-add it in Thatch's start window.
+*Open in Thatch (viewer)* and *(admin)*, on a shoot's overview and its
+Access tab, add the shoot as a linked context (Thatch 0.4): it shows
+under the garden's context on the start page, with its role. Thatch
+asks you once, and keeps only the recipe: a `viewerkubeconfig` or
+`adminkubeconfig` request through your garden context, made again
+whenever the kubeconfig (valid for ten minutes) runs out. The plugin
+may ask for exactly these two paths (`permissions.contexts.link`).
 
 ## Building and releasing
 
@@ -120,14 +125,16 @@ and attaches it, with its SHA-256, to the tag's GitHub release
 [MalteJ/thatch-plugins](https://github.com/MalteJ/thatch-plugins) names
 that asset's URL and SHA-256.
 
-It needs Thatch 0.3.0 or later (`engines.thatch`), the first version
-with perspectives and flows.
+It needs Thatch 0.4.0 or later (`engines.thatch`): perspectives and
+flows came with 0.3, linked contexts, forms from the cluster and
+follow steps that wait for the change's own generation with 0.4.
 
 To use it with Thatch's dev server, give the server this directory:
 
 ```sh
 cd thatch
 THATCH_DEV_PLUGINS=../thatch-plugin-gardener npm run dev   # then open /?grant
+                                                           # (and &version=0.4.0 while Thatch is 0.3)
 ```
 
 ## Its code

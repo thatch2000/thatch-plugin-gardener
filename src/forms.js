@@ -14,6 +14,7 @@ import { controlPlaneConfig, infrastructureConfig, KNOWN } from './providers.js'
 export const NAME = '^[a-z0-9]([-a-z0-9]*[a-z0-9])?$';
 const NAME_WORDS = 'lower case letters, digits and -';
 const PURPOSES = ['evaluation', 'development', 'testing', 'production'];
+const DAY_WORDS = ['Monday to Friday', 'Every day'];
 const HOURS = Array.from({ length: 24 }, (_, h) => String(h).padStart(2, '0'));
 const arr = (v) => (Array.isArray(v) ? v : []);
 
@@ -69,7 +70,7 @@ export function basicsForm({ projects = [], ns = '', profiles = [], taken = [] }
         default: suggestName(taken, max), description: `The project's name and the shoot's together have at most 21 characters: ${max} are left in ${project || 'this project'}.`,
       },
       purpose: {
-        type: 'string', title: 'Purpose', enum: PURPOSES, default: 'evaluation',
+        type: 'string', title: 'Purpose', enum: PURPOSES, enumLabels: ['Evaluation: try something out', 'Development', 'Testing', 'Production: updated and hibernated with more care'], default: 'evaluation',
         description: 'evaluation and development get no SLA; production shoots are hibernated and updated with more care.',
       },
       cloudProfile: {
@@ -129,6 +130,9 @@ export function infraForm({ profile, type, bindings = [], networks = [], usualRe
 
 const CLASS_WORD = { supported: 'supported', preview: 'preview', deprecated: 'deprecated' };
 
+// versionLabel: "1.34.2 · supported" or "1.33.4 · deprecated, until 2026-03-22".
+export const versionLabel = (v) => `${v.version} · ${CLASS_WORD[v.classification] || v.classification || 'supported'}${v.expires ? `, until ${String(v.expires).slice(0, 10)}` : ''}`;
+
 // kubernetesForm: the version, and the machine image of the nodes.
 export function kubernetesForm({ profile, now = Date.now() }) {
   const vs = versionsOf(profile, now).filter((v) => !v.expired);
@@ -136,15 +140,14 @@ export function kubernetesForm({ profile, now = Date.now() }) {
   const archs = machineArchs(profile);
   const images = imagesOf(profile, 'amd64');
   const image = images.find((i) => i.name === 'gardenlinux') || images[0];
-  const words = vs.slice(0, 12).map((v) => `${v.version} ${CLASS_WORD[v.classification] || v.classification}${v.expires ? `, until ${v.expires.slice(0, 10)}` : ''}`);
   return {
     type: 'object',
     description: 'Gardener updates a patch version by itself in the maintenance window when auto-update is on; a minor version only when you update it, one at a time.',
     required: ['kubernetesVersion', 'architecture', 'imageName'],
     properties: {
       kubernetesVersion: {
-        type: 'string', title: 'Kubernetes', enum: vs.map((v) => v.version), default: best ? best.version : '', 'x-mono': true, 'x-section': 'Kubernetes',
-        description: words.length ? words.join(' · ') : 'The profile has no Kubernetes version.',
+        type: 'string', title: 'Kubernetes', enum: vs.map((v) => v.version), enumLabels: vs.map(versionLabel), default: best ? best.version : '', 'x-mono': true, 'x-section': 'Kubernetes',
+        description: vs.length ? 'Supported versions are for production; preview ones are new, deprecated ones expire.' : 'The profile has no Kubernetes version.',
       },
       autoUpdateKubernetes: { type: 'boolean', default: true, description: 'Auto-update: newer Kubernetes patch versions, each night in its window', 'x-section': 'Kubernetes' },
       architecture: { type: 'string', title: 'Architecture', enum: archs, default: archs.includes('amd64') ? 'amd64' : archs[0], 'x-section': 'Nodes' },
@@ -192,7 +195,7 @@ export function maintenanceForm({ answers = {}, tz = 'UTC', offset = 0 }) {
         type: 'boolean', default: evalish, 'x-section': 'Hibernation',
         description: 'Sleep on a schedule: scaled down at night, it costs little',
       },
-      hibernateDays: { type: 'string', title: 'Days', enum: ['1-5', '*'], default: '1-5', 'x-section': 'Hibernation', description: '1-5 is Monday to Friday, * every day.' },
+      hibernateDays: { type: 'string', title: 'Days', enum: ['1-5', '*'], enumLabels: DAY_WORDS, default: '1-5', 'x-section': 'Hibernation' },
       sleepHour: { type: 'string', title: 'Hibernates at (hour)', enum: HOURS, default: '19', 'x-section': 'Hibernation' },
       wakeHour: { type: 'string', title: 'Wakes up at (hour)', enum: HOURS, default: '07', 'x-section': 'Hibernation', description: 'Leave it as is to wake up on the days chosen.' },
       location: { type: 'string', title: 'Time zone', default: tz, 'x-mono': true, 'x-section': 'Hibernation', description: 'An IANA time zone: Europe/Berlin.' },
@@ -217,6 +220,9 @@ export function machineTypesFor(profile, { arch = 'amd64', region = '' } = {}) {
     .map((t) => ({ name: t.name, cpu: Number(t.cpu) || 0, memGi: mem(t.memory), gpu: Number(t.gpu) || 0 }))
     .sort((a, b) => a.cpu - b.cpu || a.memGi - b.memGi || a.name.localeCompare(b.name));
 }
+
+// machineLabel: "m.large · 2 CPU · 8 GiB".
+export const machineLabel = (t) => `${t.name} · ${t.cpu} CPU · ${Math.round(t.memGi * 10) / 10} GiB${t.gpu ? ` · ${t.gpu} GPU` : ''}`;
 
 // defaultMachine is a small, common machine: the smallest with at least 2
 // CPUs and 8 GiB and no GPU, preferring a general purpose family.
@@ -254,7 +260,7 @@ export function workersForm({ answers = {}, profile, profileRef, bindings = [] }
     properties: {
       poolName: { type: 'string', title: 'Pool name', default: 'worker-1', pattern: NAME, maxLength: 15, 'x-mono': true, 'x-patternWords': `${NAME_WORDS}, at most 15` },
       machineType: {
-        type: 'string', title: 'Machine type', enum: words, default: defaultMachine(types), 'x-mono': true,
+        type: 'string', title: 'Machine type', enum: words, enumLabels: types.slice(0, 400).map(machineLabel), default: defaultMachine(types), 'x-mono': true,
         description: types.length ? `${types.length} types for ${answers.architecture || 'amd64'} in ${answers.region}, smallest first.` : 'The profile has no machine type for this architecture and region.',
       },
       minimum: { type: 'integer', title: 'Minimum', default: 1, minimum: 0, maximum: 1000 },
@@ -307,11 +313,10 @@ export function updateForm({ object, profile, now = Date.now() }) {
   const v = versionInfo(object, profile, now);
   const ups = v ? v.updates : [];
   const confined = !!(object && object.spec && object.spec.maintenance && object.spec.maintenance.confineSpecUpdateRollout);
-  const words = ups.map((u) => `${u.version}: ${u.kind}, ${u.classification}${u.expires ? `, until ${u.expires.slice(0, 10)}` : ''}`);
   const props = {
     version: {
-      type: 'string', title: 'Version', enum: ups.map((u) => u.version), default: v && v.best ? v.best : (ups[0] || {}).version || '', 'x-mono': true,
-      description: ups.length ? `From ${v.current}${v.expires ? ` (until ${v.expires.slice(0, 10)})` : ''}: ${words.join(' · ')}.` : `${v ? v.current : 'Its version'} is the newest its CloudProfile allows.`,
+      type: 'string', title: 'Version', enum: ups.map((u) => u.version), enumLabels: ups.map((u) => `${versionLabel(u)} · ${u.kind === 'patch' ? 'a patch' : 'the next minor'}`), default: v && v.best ? v.best : (ups[0] || {}).version || '', 'x-mono': true,
+      description: ups.length ? `From ${v.current}${v.expires ? `, which expires on ${v.expires.slice(0, 10)}` : ''}. A later patch, or the next minor version: none can be skipped.` : `${v ? v.current : 'Its version'} is the newest its CloudProfile allows.`,
     },
   };
   if (!confined) {
@@ -335,13 +340,17 @@ export function rotateForm({ object }) {
   const st = rotationState(object);
   const waiting = ['certificateAuthorities', 'serviceAccountKey'].flatMap((f) => (st[f].phase === 'WaitingForWorkersRollout' ? st[f].pendingWorkers : []));
   const ops = fits.map((r) => r.op);
-  if (waiting.length) ops.unshift(`rotate-rollout-workers=${[...new Set(waiting)].join(',')}`);
+  const labels = fits.map((r) => r.title);
+  if (waiting.length) {
+    ops.unshift(`rotate-rollout-workers=${[...new Set(waiting)].join(',')}`);
+    labels.unshift(`Roll out the pools ${[...new Set(waiting)].join(', ')}, which the rotation waits for`);
+  }
   return {
     type: 'object',
-    description: `The rotations that fit it now, as values of gardener.cloud/operation.${waiting.length ? ` Its rotation waits for the pools ${waiting.join(', ')} to be rolled out: rotate-rollout-workers does that.` : ''}`,
+    description: `The rotations that fit it now; each sets gardener.cloud/operation.${waiting.length ? ` Its rotation waits for the pools ${waiting.join(', ')} to be rolled out: rotate-rollout-workers does that.` : ''}`,
     required: ['operation'],
     properties: {
-      operation: { type: 'string', title: 'Rotation', enum: ops, default: ops[0] || '', 'x-mono': true, 'x-wide': true },
+      operation: { type: 'string', title: 'Rotation', enum: ops, enumLabels: labels, default: ops[0] || '', 'x-wide': true },
     },
   };
 }
@@ -374,7 +383,7 @@ export function scheduleForm({ object, tz = 'UTC' }) {
     description: 'It hibernates and wakes up at these times. This replaces the schedules it has; a manual wake-up holds until the next scheduled hibernation.',
     required: ['days', 'sleep', 'wake', 'location'],
     properties: {
-      days: { type: 'string', title: 'Days', enum: [...new Set(['1-5', '*', days])], default: days, description: '1-5 is Monday to Friday, * every day.' },
+      days: { type: 'string', title: 'Days', enum: [...new Set(['1-5', '*', days])], enumLabels: [...new Set(['1-5', '*', days])].map((d) => ({ '1-5': 'Monday to Friday', '*': 'Every day' })[d] || `Cron days ${d}`), default: days },
       sleep: { type: 'string', title: 'Hibernates at (hour)', enum: HOURS, default: /^\d+$/.test(st[1] || '') ? String(st[1]).padStart(2, '0') : '19' },
       wake: { type: 'string', title: 'Wakes up at (hour)', enum: HOURS, default: /^\d+$/.test(en[1] || '') ? String(en[1]).padStart(2, '0') : '07' },
       location: { type: 'string', title: 'Time zone', default: s.location || tz, 'x-mono': true, description: 'An IANA time zone: Europe/Berlin.' },
