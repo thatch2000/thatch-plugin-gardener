@@ -5,7 +5,7 @@ SPDX-License-Identifier: Apache-2.0
 
 # The Gardener plugin for Thatch
 
-What [Thatch](https://github.com/MalteJ/thatch) knows about
+What [Thatch](https://github.com/thatch2000/thatch) knows about
 [Gardener](https://gardener.cloud), kept out of Thatch's core (Thatch's
 ADR 0008): a garden as Gardener means it, with projects, shoots, seeds and
 cloud profiles. It is active in a window whose cluster serves
@@ -125,7 +125,7 @@ Thatch with *Settings → Plugins → Install from file…*.
 Pushing a tag `v<version>` (the manifest's version) builds the package
 and attaches it, with its SHA-256, to the tag's GitHub release
 (`.github/workflows/release.yml`). `plugins/maltej.gardener.json` in
-[MalteJ/thatch-plugins](https://github.com/MalteJ/thatch-plugins) names
+[thatch2000/thatch-plugins](https://github.com/thatch2000/thatch-plugins) names
 that asset's URL and SHA-256.
 
 It needs Thatch 0.4.0 or later (`engines.thatch`): perspectives and
