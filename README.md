@@ -161,3 +161,12 @@ manifest's data, drawn by Thatch.
 
 The tests use synthetic objects only: the project `demo`, the shoots
 `alpha` and `beta`, and `example.com`.
+
+## Gardener's logo
+
+`src/gardener.svg`, the plugin's icon, is the Gardener project's logo,
+`logo/icon/color/gardener-brand-icon-color.svg` of
+[gardener/gardener](https://github.com/gardener/gardener), unchanged:
+Copyright Contributors to the Gardener project, Apache-2.0. It is shown
+to say that this plugin is for Gardener; the plugin is not the Gardener
+project's.
